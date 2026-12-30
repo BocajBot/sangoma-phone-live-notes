@@ -60,10 +60,24 @@
   footer .link { padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: inherit; }
   footer .link:hover { text-decoration: underline; }
   body.collapsed #scroll, body.collapsed footer { display: none; }
+  /* The panel can be moved by its title (app builds with plugin API 8): into a corner, to float, or docked
+     to a side of the window, where it is a pane of the window and not a card on top of it. */
+  html[data-overlay] header { cursor: grab; }
+  html[data-overlay-moving] body { opacity: .9; }
+  html[data-overlay^="dock"] body { border-width: 0; border-radius: 0; }
+  html[data-overlay="dock-right"] body { border-left-width: 1px; }
+  html[data-overlay="dock-left"] body { border-right-width: 1px; }
+  html[data-overlay="dock-top"] body { border-bottom-width: 1px; }
+  html[data-overlay="dock-bottom"] body { border-top-width: 1px; }
+  html[data-overlay^="dock"] #fold { display: none; }
+  /* along the top or bottom it is wide and low: the summary and the requests go side by side */
+  html[data-overlay="dock-top"] #body, html[data-overlay="dock-bottom"] #body { columns: 2 380px; column-gap: 32px; }
+  html[data-overlay="dock-top"] #body h2 ~ h2, html[data-overlay="dock-bottom"] #body h2 ~ h2 { break-before: column; margin-top: 0; }
+  #body li, .task { break-inside: avoid; }
 </style>
 </head>
 <body>
-<header>
+<header data-overlay-move>
   <span class="dot" id="dot"></span>
   <h1 id="title">Live notes</h1>
   <button id="copy" title="Copy the notes"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
@@ -86,7 +100,7 @@ const write = () => window.plugin.invoke('write').catch(() => {});
 
 function render() {
   const n = state.notes, body = $('body'), first = !seen.size;
-  document.body.classList.toggle('collapsed', !!state.collapsed);
+  document.body.classList.toggle('collapsed', !!state.collapsed && !docked());
   $('dot').className = 'dot' + (state.busy ? ' busy' : n && n.live ? ' live' : '');
   $('dot').title = state.busy ? 'Bringing the notes up to date' : n && n.live ? 'Call in progress' : '';
   const when = n && state.past && n.startedAt ? new Date(n.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
@@ -127,8 +141,9 @@ function render() {
   measure();
 }
 // The panel is as tall as its notes: the plugin is told, and sizes the panel in the window to fit.
+const docked = () => (document.documentElement.dataset.overlay || '').startsWith('dock');
 function measure() {
-  if (state.collapsed) return;
+  if (state.collapsed || docked()) return;
   // what the notes need, not what the panel happens to give them: so it shrinks again too
   const tall = $('body').offsetHeight + 44 + ($('foot').hidden ? 0 : $('foot').offsetHeight) + 3;
   window.plugin.invoke('size', tall).catch(() => {});
@@ -138,6 +153,9 @@ $('close').onclick = () => window.plugin.invoke('close');
 $('settings').onclick = openSettings;
 $('copy').onclick = () => window.plugin.invoke('copy').then(() => { $('foot').hidden = false; $('foot').className = ''; $('foot').textContent = 'Copied'; setTimeout(render, 1200); });
 window.plugin.on('state', s => { state = s; render(); });
+// made wider or narrower, or moved somewhere else: the notes wrap anew, so the panel's height follows
+window.addEventListener('resize', measure);
+if (window.plugin.overlay) window.plugin.overlay.onPlace(info => { $('title').title = info.movable ? 'Drag to move the notes: to a side of the window, into a corner, or anywhere' : ''; render(); });
 window.plugin.invoke('state').then(s => { state = s; render(); });
 </script>
 </body>

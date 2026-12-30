@@ -1,7 +1,7 @@
 {
   "id": "live-notes",
   "name": "Live Notes",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "During a call, a small panel in the corner of the window keeps a summary of the conversation and a list of the caller's requests, written by a language model you choose. Needs the Call Transcription plugin.",
   "main": "main.js",
   "repository": "https://github.com/BocajBot/sangoma-phone-live-notes",
@@ -142,6 +142,7 @@
       "key": "top",
       "type": "number",
       "label": "Distance from the top of the window (pixels)",
+      "help": "Where the panel sits while it is in the top right corner. To put it somewhere else, drag it by its title: to a side of the window (it becomes a pane there), into the top or bottom right corner, or anywhere in between. Drag its edge to make it wider.",
       "default": 146,
       "min": 0,
       "max": 2000

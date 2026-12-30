@@ -22,6 +22,11 @@ git clone https://github.com/BocajBot/sangoma-phone-live-notes "$HOME/.config/Sa
 git clone https://github.com/BocajBot/sangoma-phone-live-notes "$HOME/Library/Application Support/Sangoma Phone/plugins/live-notes"
 ```
 
+The folder must be called `live-notes`, as in the commands above. If you cloned or unpacked it under
+another name and the Plugins page says `id "live-notes" must match its folder name`, rename the folder
+to `live-notes` and press Refresh. (App builds with plugin API 8 also accept the repository's own name,
+`sangoma-phone-live-notes`.)
+
 Then switch it on under Plugins → Manage Plugins… and choose a model there, or with the settings button
 in the panel.
 
@@ -48,8 +53,15 @@ tried again after 20 seconds.
 
 ## The panel
 
-Top right of the window, in front of whatever page is showing; how far from the top and the right edge
-can be set. Tick a request when it is done, remove one that is not a request (× beside it), copy the
+It starts in the top right of the window, in front of whatever page is showing; how far from the top
+and the right edge can be set. On app builds with plugin API 8 you can put it elsewhere: drag it by its
+title and marks show where it can go. Dropped on a side of the window it docks there as a pane, and the
+app makes room beside it (along the top or bottom, the summary and the requests sit side by side). The
+two marks at the right, top and bottom, make it a small panel in that corner. Dropped anywhere else it
+floats there. Drag its edge to make it wider or narrower. Where you put it is remembered, and it grows
+with the window's zoom (Ctrl + and Ctrl −).
+
+Tick a request when it is done, remove one that is not a request (× beside it), copy the
 notes as text, fold the panel to its title bar, or close it. It comes back with the next call, or from
 Plugins → Live Notes.
 

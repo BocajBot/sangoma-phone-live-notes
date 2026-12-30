@@ -38,7 +38,7 @@ const view = () => {
 // The notes are kept as files (unless switched off), so an earlier call's notes can be opened again.
 const keep = n => { if (settings().save !== false && !n.test) { try { store.save(n); } catch (e) { api.log('notes not saved:', e.message); } } };
 const push = () => api.send('state', view());
-const place = () => overlay && overlay.resize({ width: WIDTH, height: collapsed ? COLLAPSED : Math.min(TALLEST, Math.max(COLLAPSED, height)), top: settings().top, right: settings().right });
+const place = () => overlay && overlay.resize({ width: WIDTH, height: collapsed ? COLLAPSED : Math.min(TALLEST, Math.max(COLLAPSED, height)), top: settings().top, right: settings().right, bottom: settings().right });
 function show() { closed = false; place(); overlay.show(); push(); }
 
 // Is it time to bring the notes up to date? Then do it.
@@ -126,7 +126,9 @@ module.exports = {
     current = null; past = null; writing = false; busy = false; speaking = false; closed = false; collapsed = false;
     store = createStore(require('path').join(api.dataDir || require('os').tmpdir(), 'notes'));
     if (!api.addOverlay || !api.events) { api.log('this build of the app is too old for Live Notes (it needs plugin API 6)'); return; }
-    overlay = api.addOverlay({ id: 'notes', file: 'window/notes.html', corner: 'top-right', width: WIDTH, height, top: settings().top, right: settings().right });
+    // movable, resizable: app builds with plugin API 8 let the panel be dragged by its title, docked to a side
+    // of the window or left floating, and made wider (older builds keep it in the corner)
+    overlay = api.addOverlay({ id: 'notes', file: 'window/notes.html', corner: 'top-right', width: WIDTH, height, top: settings().top, right: settings().right, bottom: settings().right, movable: true, resizable: 'width' });
     api.events.on(SOURCE, 'conversation', onConversation);
     api.events.on(SOURCE, 'selected', onSelected);
     api.events.on(SOURCE, 'notes', c => { onSelected(c); show(); });  // "Notes" was pressed on an earlier call
