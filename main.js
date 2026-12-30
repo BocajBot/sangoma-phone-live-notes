@@ -7,6 +7,7 @@
 const { createClient, target, missing } = require('./lib/llm');
 const notes = require('./lib/notes');
 const { createStore } = require('./lib/store');
+const { createModels } = require('./lib/models');
 
 const SOURCE = 'transcription';   // the plugin whose transcript the notes are written from
 const MAX_WAIT = 20000;           // someone talks on without a pause: update after this long anyway
@@ -131,6 +132,8 @@ module.exports = {
     api.events.on(SOURCE, 'notes', c => { onSelected(c); show(); });  // "Notes" was pressed on an earlier call
     api.events.on(SOURCE, 'speaking', s => { speaking = !!(s && s.speaking); if (!speaking) quietSince = now(); });
     api.settings.onChange(() => { waitUntil = 0; place(); push(); tick(); });
+    // the list of models in the settings (app builds with plugin API 7; older ones show a plain text field... if they accept the setting at all)
+    if (api.settings.options) api.settings.options('model', createModels());
     api.handle('state', view);
     api.handle('size', h => { const next = Math.ceil(Number(h)) || height; if (next !== height) { height = next; place(); } return true; });
     api.handle('collapse', on => { collapsed = !!on; place(); push(); return collapsed; });

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClient, target, missing, OPENROUTER } = require('../lib/llm');
 const notes = require('../lib/notes');
+const { createModels, money } = require('../lib/models');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -262,4 +263,39 @@ test('plugin: the notes of an earlier call are written when asked for, kept, and
     app.publish('selected', old);
     assert.equal(app.state().notes.updatedAt, 0, 'kept notes are not read while keeping is off');
   } finally { app.stop(); }
+});
+
+test('models: OpenRouter\'s list says what each model costs; a server of your own lists its names; lists are kept for a while', async () => {
+  const asked = [];
+  let clock = 0;
+  const fetchImpl = async (url, o) => {
+    asked.push(`${url} ${o.headers.authorization || '-'}`);
+    if (url.startsWith('http://down')) throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } });
+    if (url.startsWith('http://locked')) return { ok: false, status: 401, json: async () => ({}) };
+    return { ok: true, json: async () => (url.includes('openrouter') ? { data: [
+      { id: 'maker/small', name: 'Maker: Small', created: 5, context_length: 128000, pricing: { prompt: '0.00000015', completion: '0.0000006' } },
+      { id: 'maker/big', name: 'Maker: Big', created: 9, context_length: 1000000, pricing: { prompt: '0.000003', completion: '0.000015' } },
+      { id: 'maker/free', name: 'Maker: Free', created: 7, context_length: 32000, pricing: { prompt: '0', completion: '0' } },
+      { id: 'openrouter/auto', name: 'Auto Router', pricing: { prompt: '-1', completion: '-1' } },
+    ] } : { data: [{ id: 'spark-4b', name: 'Spark 4B Q8 (64K)', created: '17' }, { id: 'qwen' }, {}] }) };
+  };
+  const models = createModels({ fetchImpl, now: () => clock });
+  assert.deepEqual(await models({ provider: 'openrouter', apiKey: 'sk-secret' }), [
+    { value: 'maker/small', label: 'Maker: Small', rank: { price: 0.2625, context: 128000, newest: 5 }, note: '$0.15 in, $0.60 out per million tokens' },
+    { value: 'maker/big', label: 'Maker: Big', rank: { price: 6, context: 1000000, newest: 9 }, note: '$3 in, $15 out per million tokens' },
+    { value: 'maker/free', label: 'Maker: Free', rank: { price: 0, context: 32000, newest: 7 }, note: 'free' },
+    { value: 'openrouter/auto', label: 'Auto Router', rank: {}, note: 'price varies' },
+  ]);
+  assert.deepEqual(await models({ provider: 'custom', server: 'http://local:1/v1', apiKey: 'k' }), [
+    { value: 'spark-4b', label: 'spark-4b', note: 'Spark 4B Q8 (64K)', rank: { newest: 17 } },
+    { value: 'qwen', label: 'qwen', note: '', rank: {} },
+  ]);
+  await models({ provider: 'openrouter' });
+  clock = 6 * 60 * 1000;
+  await models({ provider: 'openrouter' });
+  assert.deepEqual(asked, ['https://openrouter.ai/api/v1/models -', 'http://local:1/v1/models Bearer k', 'https://openrouter.ai/api/v1/models -'], 'the public list is asked for without the key, and again only after five minutes');
+  await assert.rejects(models({ provider: 'custom', server: '' }), /enter the server's address first/);
+  await assert.rejects(models({ provider: 'custom', server: 'http://down:1' }), /can't be reached \(ECONNREFUSED\)/);
+  await assert.rejects(models({ provider: 'custom', server: 'http://locked:1' }), /answered 401 \(check the API key\)/);
+  assert.deepEqual([0.15, 0.6, 3, 15, 0.036, 0.1, 1.25, 150].map(money), ['$0.15', '$0.60', '$3', '$15', '$0.036', '$0.10', '$1.25', '$150']);
 });

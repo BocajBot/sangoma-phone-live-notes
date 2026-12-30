@@ -1,6 +1,6 @@
 # Live Notes for Sangoma Phone
 
-A plugin for the unofficial Sangoma Phone builds that have a **Plugins** page (plugin API 6 or later).
+A plugin for the unofficial Sangoma Phone builds that have a **Plugins** page (plugin API 7 or later).
 During a call, a small panel in the top right corner of the window keeps
 
 - a **summary** of the conversation so far, rewritten as the call goes on, and
@@ -29,7 +29,7 @@ in the panel.
 | --- | --- |
 | Where the model runs | **A server you name**: any server that speaks the OpenAI chat-completions protocol (llama-swap, llama.cpp, Ollama, LM Studio, vLLM…). **OpenRouter**: the transcript's text goes to OpenRouter and to the company that runs the model you pick |
 | Server address | For a server you name, up to and including `/v1` if it has one, e.g. `http://127.0.0.1:8080/v1` |
-| Model | Its name as the server lists it; on OpenRouter its id, `maker/model` |
+| Model | Choose from the list of models the server offers (app builds with plugin API 7), or type a name: as the server lists it; on OpenRouter its id, `maker/model`. The list can be filtered by any words and put in order by name, newest or longest context; OpenRouter's list shows each model's price per million tokens (in and out) and can be ordered cheapest first, counting three tokens in for each one out, which is about what notes use |
 | API key | Needed for OpenRouter; a server of your own usually wants none |
 | Let the model think before it answers | Off by default. Many models reason at length before answering, which puts the notes many seconds behind. Off asks the model to answer straight away (`reasoning_effort: none`, on OpenRouter `reasoning.effort: none`); a model that refuses that is asked the ordinary way |
 

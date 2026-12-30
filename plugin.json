@@ -1,7 +1,7 @@
 {
   "id": "live-notes",
   "name": "Live Notes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "During a call, a small panel in the corner of the window keeps a summary of the conversation and a list of the caller's requests, written by a language model you choose. Needs the Call Transcription plugin.",
   "main": "main.js",
   "repository": "https://github.com/BocajBot/sangoma-phone-live-notes",
@@ -42,11 +42,31 @@
     },
     {
       "key": "model",
-      "type": "text",
+      "type": "pick",
       "label": "Model",
       "default": "",
       "placeholder": "the model's name as the server lists it",
-      "help": "A small, quick model is enough and keeps the notes close behind the conversation. On OpenRouter: the model's id, in the form maker/model."
+      "help": "Choose from the list of models the server offers, or type a name. A small, quick model is enough and keeps the notes close behind the conversation. OpenRouter's list shows what each model costs per million tokens; for the notes about three tokens go in for each one that comes out, and \"Cheapest first\" is in that mix.",
+      "sorts": [
+        {
+          "key": "name",
+          "label": "By name"
+        },
+        {
+          "key": "price",
+          "label": "Cheapest first"
+        },
+        {
+          "key": "newest",
+          "label": "Newest first",
+          "descending": true
+        },
+        {
+          "key": "context",
+          "label": "Longest context first",
+          "descending": true
+        }
+      ]
     },
     {
       "key": "apiKey",
