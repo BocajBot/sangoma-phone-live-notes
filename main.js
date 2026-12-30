@@ -6,14 +6,17 @@
 'use strict';
 const { createClient, target, missing } = require('./lib/llm');
 const notes = require('./lib/notes');
+const { createStore } = require('./lib/store');
 
 const SOURCE = 'transcription';   // the plugin whose transcript the notes are written from
 const MAX_WAIT = 20000;           // someone talks on without a pause: update after this long anyway
 const AFTER_ERROR = 20000;        // a failed request is not repeated sooner than this
 const WIDTH = 340, COLLAPSED = 46, TALLEST = 640;
 
-let api, client, overlay, timer = null;
-let current = null;       // the notes on show: of the call in progress, or of the last one until closed
+let api, client, overlay, store, timer = null;
+let current = null;       // the notes of the call in progress, or of the last one
+let past = null;          // the notes of an earlier call, while one is opened: they are on show instead
+let writing = false;      // the notes of that earlier call are being written
 let busy = false;         // a request to the model is out
 let speaking = false, quietSince = 0;
 let freshAt = 0;          // when the oldest sentence not yet in the notes arrived
@@ -22,13 +25,17 @@ let closed = false, collapsed = false, height = 160;
 const now = () => Date.now();
 const settings = () => api.settings.get();
 
+const onShow = () => past || current;
 const view = () => {
-  const s = settings(), n = current;
+  const s = settings(), n = onShow();
   return {
-    missing: missing(s), sourceOn: api.pluginInfo ? api.pluginInfo(SOURCE).running : true, busy, collapsed,
-    notes: n && { id: n.id, title: n.title, number: n.number, live: n.live, test: n.test, summary: n.summary, tasks: n.tasks, updatedAt: n.updatedAt, error: n.error, lines: n.lines.length, behind: n.lines.length - n.taken },
+    missing: missing(s), sourceOn: api.pluginInfo ? api.pluginInfo(SOURCE).running : true, busy: past ? writing : busy, collapsed,
+    past: !!past,  // an earlier call: its notes are written when asked for, not on their own
+    notes: n && { id: n.id, title: n.title, number: n.number, startedAt: n.startedAt, live: n.live, test: n.test, summary: n.summary, tasks: n.tasks, updatedAt: n.updatedAt, error: n.error, lines: n.lines.length, behind: n.lines.length - n.taken },
   };
 };
+// The notes are kept as files (unless switched off), so an earlier call's notes can be opened again.
+const keep = n => { if (settings().save !== false && !n.test) { try { store.save(n); } catch (e) { api.log('notes not saved:', e.message); } } };
 const push = () => api.send('state', view());
 const place = () => overlay && overlay.resize({ width: WIDTH, height: collapsed ? COLLAPSED : Math.min(TALLEST, Math.max(COLLAPSED, height)), top: settings().top, right: settings().right });
 function show() { closed = false; place(); overlay.show(); push(); }
@@ -51,6 +58,7 @@ function tick() {
   client.ask(t, notes.messages(n, { whole: last }), { think: !!settings().think }).then(text => {
     notes.apply(n, notes.parse(text), { taken, now: now() });
     if (last) n.finished = true;
+    keep(n);
   }).catch(e => {
     n.error = e.message;
     waitUntil = now() + AFTER_ERROR;
@@ -68,6 +76,7 @@ function onConversation(c) {
   if (!current || current.id !== c.id) {
     if (!c.live) return;  // the end of a call these notes never saw begin
     current = notes.create(c);
+    past = null;  // a call is on: its notes are the ones to see
     waitUntil = 0; freshAt = 0;
     if (settings().autoShow) show(); else closed = true;
   }
@@ -79,14 +88,47 @@ function onConversation(c) {
   tick();
 }
 
+// An earlier call was opened on the Transcripts page (c: its conversation), or left again (null).
+// Its notes come from the file kept for it; if there is none, the panel offers to write them.
+function onSelected(c) {
+  if (!c || !c.id || (current && current.id === c.id)) { if (past) { past = null; push(); } return; }
+  if (past && past.id === c.id) { past.lines = c.lines || []; return; }
+  const n = notes.create(c), kept = settings().save !== false && store.load(c.id);
+  Object.assign(n, kept || {}, { title: c.display || '', number: c.number || '', startedAt: c.startedAt || 0, live: false, test: !!c.test, finished: true, lines: Array.isArray(c.lines) ? c.lines : [] });
+  n.taken = n.lines.length;
+  past = n;
+  push();
+}
+// Writes (or writes again) the notes of the earlier call on show, from its whole transcript.
+function write() {
+  const n = past, t = n && target(settings());
+  if (!n || writing || !t || !n.lines.length) return false;
+  writing = true;
+  const fresh = Object.assign(notes.create(n), { title: n.title, number: n.number, startedAt: n.startedAt, live: false, test: n.test, finished: true, lines: n.lines });
+  n.error = '';
+  push();
+  client.ask(t, notes.messages(fresh, { whole: true }), { think: !!settings().think }).then(text => {
+    notes.apply(fresh, notes.parse(text), { now: now() });
+    if (past === n) past = fresh;
+    keep(fresh);
+  }).catch(e => {
+    n.error = e.message;
+    api.log('notes not written:', e.message);
+  }).finally(() => { writing = false; push(); });
+  return true;
+}
+
 module.exports = {
   activate(pluginApi) {
     api = pluginApi;
     client = createClient();
-    current = null; busy = false; speaking = false; closed = false; collapsed = false;
+    current = null; past = null; writing = false; busy = false; speaking = false; closed = false; collapsed = false;
+    store = createStore(require('path').join(api.dataDir || require('os').tmpdir(), 'notes'));
     if (!api.addOverlay || !api.events) { api.log('this build of the app is too old for Live Notes (it needs plugin API 6)'); return; }
     overlay = api.addOverlay({ id: 'notes', file: 'window/notes.html', corner: 'top-right', width: WIDTH, height, top: settings().top, right: settings().right });
     api.events.on(SOURCE, 'conversation', onConversation);
+    api.events.on(SOURCE, 'selected', onSelected);
+    api.events.on(SOURCE, 'notes', c => { onSelected(c); show(); });  // "Notes" was pressed on an earlier call
     api.events.on(SOURCE, 'speaking', s => { speaking = !!(s && s.speaking); if (!speaking) quietSince = now(); });
     api.settings.onChange(() => { waitUntil = 0; place(); push(); tick(); });
     api.handle('state', view);
@@ -94,12 +136,13 @@ module.exports = {
     api.handle('collapse', on => { collapsed = !!on; place(); push(); return collapsed; });
     api.handle('close', () => { closed = true; overlay.hide(); return true; });
     api.handle('settings', () => api.openSettings && api.openSettings());
-    api.handle('done', (id, done) => { const t = current && current.tasks.find(x => x.id === id); if (t) { t.done = !!done; push(); } return true; });
-    api.handle('remove', id => { if (current) { current.tasks = current.tasks.filter(x => x.id !== id); push(); } return true; });
-    api.handle('copy', () => { require('electron').clipboard.writeText(current ? notes.text(current) : ''); return true; });
+    api.handle('write', write);
+    api.handle('done', (id, done) => { const n = onShow(), t = n && n.tasks.find(x => x.id === id); if (t) { t.done = !!done; keep(n); push(); } return true; });
+    api.handle('remove', id => { const n = onShow(); if (n) { n.tasks = n.tasks.filter(x => x.id !== id); keep(n); push(); } return true; });
+    api.handle('copy', () => { const n = onShow(); require('electron').clipboard.writeText(n ? notes.text(n) : ''); return true; });
     api.onAction('show', show);
     timer = setInterval(tick, 500);
     if (timer.unref) timer.unref();
   },
-  deactivate() { clearInterval(timer); timer = null; current = null; },
+  deactivate() { clearInterval(timer); timer = null; current = null; past = null; },
 };

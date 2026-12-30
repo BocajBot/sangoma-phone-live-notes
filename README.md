@@ -49,7 +49,16 @@ tried again after 20 seconds.
 Top right of the window, in front of whatever page is showing; how far from the top and the right edge
 can be set. Tick a request when it is done, remove one that is not a request (× beside it), copy the
 notes as text, fold the panel to its title bar, or close it. It comes back with the next call, or from
-Plugins → Live Notes. The notes of a call stay until the next call begins; they are not saved.
+Plugins → Live Notes.
+
+## Earlier calls
+
+The notes of each call are kept on this computer ("Keep the notes of each call", on by default; notes of
+transcription tests are never kept). Open an earlier call on the Transcripts page and press **Notes**
+there: the panel shows that call's notes. A call that has none yet, because it was made before this
+plugin was on, gets them on request: **Write notes for this call** sends its whole transcript to the
+model once. **Write again** does the same anew. Nothing is sent to the model just by opening a call. A
+call that comes in takes the panel back for its own notes.
 
 "Also write notes for transcription tests" lets you try it without a call: Call Transcription's **Test
 with your microphone** counts as a conversation.

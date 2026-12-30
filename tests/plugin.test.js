@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClient, target, missing, OPENROUTER } = require('../lib/llm');
 const notes = require('../lib/notes');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const settle = ms => new Promise(r => setTimeout(r, ms));
 const answer = o => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: typeof o === 'string' ? o : JSON.stringify(o) } }] }) });
@@ -116,8 +119,9 @@ function standIn(settings, reply) {
   let clock = 1000000;
   Date.now = () => clock;
   globalThis.fetch = async (url, o) => { const body = JSON.parse(o.body); asked.push(body.messages[1].content.split('\n\n').pop()); return answer(await reply(body, asked.length)); };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-notes-'));
   const api = {
-    settings: { get: () => settings, onChange() {} }, log() {}, send: (n, d) => sent.push(d), handle: (n, f) => { handlers[n] = f; }, onAction() {},
+    dataDir, settings: { get: () => settings, onChange() {} }, log() {}, send: (n, d) => sent.push(d), handle: (n, f) => { handlers[n] = f; }, onAction() {},
     events: { on: (from, name, fn) => { subs[`${from}:${name}`] = fn; } }, pluginInfo: () => ({ running: true }),
     addOverlay: o => { overlay.place = o; return { show: () => { overlay.shown = true; }, hide: () => { overlay.shown = false; }, resize: p => { overlay.place = { ...overlay.place, ...p }; }, visible: () => overlay.shown }; },
   };
@@ -128,12 +132,12 @@ function standIn(settings, reply) {
   let flags = {};  // what the conversation was last said to be (live: false once the call is over)
   const conversation = more => ({ id: 'c1', display: 'Dana', number: '100', live: true, test: false, startedAt: 1, lines: [...lines], ...flags, ...more });
   return {
-    asked, overlay, state: () => handlers.state(), invoke: (n, ...a) => handlers[n](...a),
+    asked, overlay, dataDir, publish: (name, data) => subs[`transcription:${name}`](data), state: () => handlers.state(), invoke: (n, ...a) => handlers[n](...a),
     say: (speaker, text) => { lines.push({ at: clock, speaker, text }); subs['transcription:conversation'](conversation()); },
     tell: c => { flags = { ...flags, ...c }; subs['transcription:conversation'](conversation()); },
     speaking: on => subs['transcription:speaking']({ speaking: on }),
     wait: async ms => { clock += ms; subs['transcription:conversation'](conversation()); await settle(5); },
-    stop() { plugin.deactivate(); globalThis.fetch = realFetch; Date.now = realNow; },
+    stop() { plugin.deactivate(); globalThis.fetch = realFetch; Date.now = realNow; fs.rmSync(dataDir, { recursive: true, force: true }); },
   };
 }
 const base = { provider: 'custom', server: 'http://llm:1/v1', model: 'm', apiKey: '', quiet: 2, gap: 6, autoShow: true, tests: true, top: 146, right: 14 };
@@ -212,5 +216,50 @@ test('plugin: ticking, removing, folding and closing; a failure shows and is not
     await app.wait(30000);
     assert.equal(app.state().missing, 'a model');
     assert.equal(app.asked.length, n + 1, 'nothing is sent without a model');
+  } finally { app.stop(); }
+});
+
+test('plugin: the notes of an earlier call are written when asked for, kept, and shown again without the model', async () => {
+  const settings = { ...base, save: true };
+  const app = standIn(settings, async (body, n) => ({ summary: [`written ${n}`], new_tasks: [{ title: 'Fix the printer', notes: ['Zebra'] }] }));
+  const old = { id: 'old-1', display: 'Marcus Webb', number: '200', startedAt: 5, live: false, test: false, lines: [{ at: 6, speaker: 'Caller', text: 'The VPN dropped again.' }, { at: 7, speaker: 'You', text: 'On the warehouse laptop?' }] };
+  try {
+    app.publish('selected', old);
+    await settle(5);
+    let s = app.state();
+    assert.deepEqual([s.past, s.notes.title, s.notes.updatedAt, s.notes.lines, app.asked.length, app.overlay.shown], [true, 'Marcus Webb', 0, 2, 0, false], 'opened: nothing is asked of the model, and a closed panel stays closed');
+    app.publish('notes', old);
+    assert.equal(app.overlay.shown, true, '"Notes" opens the panel');
+    assert.equal(app.invoke('write'), true);
+    assert.equal(app.state().busy, true);
+    await settle(5);
+    s = app.state();
+    assert.match(app.asked[0], /^The whole transcript:\nCaller: The VPN dropped again\.\nYou: On the warehouse laptop\?$/);
+    assert.deepEqual([s.notes.summary, s.notes.tasks.length, s.busy, s.notes.updatedAt > 0], [['written 1'], 1, false, true]);
+    app.invoke('done', 1, true);
+    assert.deepEqual(fs.readdirSync(path.join(app.dataDir, 'notes')), ['old-1.json']);
+    // another call is opened, then this one again: its notes come from the file
+    app.publish('selected', { ...old, id: 'old-2', display: 'Dana', lines: [] });
+    assert.deepEqual([app.state().notes.title, app.state().notes.updatedAt], ['Dana', 0]);
+    app.publish('selected', old);
+    s = app.state();
+    assert.deepEqual([s.notes.summary, s.notes.tasks.map(t => [t.title, t.done, t.notes])], [['written 1'], [['Fix the printer', true, ['Zebra']]]]);
+    assert.equal(app.asked.length, 1, 'the model was not asked again');
+    // written again: anew, not on top of the old notes
+    app.invoke('write');
+    await settle(5);
+    assert.deepEqual([app.state().notes.summary, app.state().notes.tasks.length, app.state().notes.tasks[0].done], [['written 2'], 1, false]);
+    // back to "now", and a call that comes in takes the panel over
+    app.publish('selected', null);
+    assert.deepEqual([app.state().past, app.state().notes], [false, null]);
+    app.publish('selected', old);
+    app.say('Caller', 'Hello?');
+    assert.deepEqual([app.state().past, app.state().notes.id], [false, 'c1']);
+    // the call's own notes are kept too, and nothing is kept when that is switched off
+    await app.wait(2500);
+    assert.deepEqual(fs.readdirSync(path.join(app.dataDir, 'notes')).sort(), ['c1.json', 'old-1.json']);
+    settings.save = false;
+    app.publish('selected', old);
+    assert.equal(app.state().notes.updatedAt, 0, 'kept notes are not read while keeping is off');
   } finally { app.stop(); }
 });

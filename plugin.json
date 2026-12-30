@@ -1,7 +1,7 @@
 {
   "id": "live-notes",
   "name": "Live Notes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "During a call, a small panel in the corner of the window keeps a summary of the conversation and a list of the caller's requests, written by a language model you choose. Needs the Call Transcription plugin.",
   "main": "main.js",
   "repository": "https://github.com/BocajBot/sangoma-phone-live-notes",
@@ -93,6 +93,13 @@
       "label": "Also write notes for transcription tests",
       "default": true,
       "help": "Call Transcription's \"Test with your microphone\" counts as a conversation, to try the notes without a call."
+    },
+    {
+      "key": "save",
+      "type": "boolean",
+      "label": "Keep the notes of each call",
+      "default": true,
+      "help": "On: the notes are kept on this computer, so opening an earlier call shows them again (Notes, on the Transcripts page) without asking the model once more. Off: notes last until the next call. Notes of transcription tests are never kept."
     },
     {
       "key": "top",
