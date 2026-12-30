@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Live Notes</title>
+<style>
+  /* The page is see-through and its body is the panel, so a theme (Custom CSS) that colours pages
+     colours the panel; the !important keeps such a theme from painting the corner around it solid. */
+  :root { color-scheme: light dark; --accent: #0f7fbd; --live: #c70816; --tint: 0, 40, 80; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #74c7f2; --live: #ff8a98; --tint: 150, 205, 255; } }
+  [hidden] { display: none !important; }
+  html { height: 100%; background: transparent !important; overflow: hidden; }
+  body { box-sizing: border-box; height: 100%; margin: 0; display: flex; flex-direction: column; overflow: hidden;
+    font: 13px/1.45 'Open Sans', 'Segoe UI', system-ui, sans-serif; background: Canvas; color: CanvasText;
+    border: 1px solid rgba(var(--tint), .28); border-radius: 10px;
+    --muted: color-mix(in srgb, currentColor 62%, transparent); --faint: color-mix(in srgb, currentColor 42%, transparent);
+    --rule: rgba(var(--tint), .16); --wash: rgba(var(--tint), .09); }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  header { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; box-sizing: border-box; padding: 0 6px 0 12px; }
+  body:not(.collapsed) header { border-bottom: 1px solid var(--rule); }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.live { background: var(--live); }
+  .dot.busy { background: var(--accent); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
+  header h1 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header h1 span { font-weight: 400; color: var(--muted); }
+  header button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  header button:hover { background: var(--wash); color: inherit; }
+  #body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 4px; }
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(var(--tint), .28); border-radius: 8px; }
+  h2 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  h2:first-child { margin-top: 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  #summary li { position: relative; padding: 1px 0 1px 12px; }
+  #summary li::before { content: ''; position: absolute; left: 1px; top: .72em; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+  /* A request: a box to tick, what is asked, and under it the details given about it. */
+  .task { display: grid; grid-template-columns: 22px 1fr 20px; align-items: start; padding: 4px 0; }
+  .task + .task { border-top: 1px solid var(--rule); }
+  .task input { margin: 3px 0 0; width: 14px; height: 14px; accent-color: var(--accent); }
+  .task .what { font-weight: 600; overflow-wrap: anywhere; }
+  .task.done .what { font-weight: 400; color: var(--muted); text-decoration: line-through; }
+  .task ul { grid-column: 2 / 4; margin-top: 1px; }
+  .task ul li { position: relative; padding: 0 0 1px 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .task ul li::before { content: '–'; position: absolute; left: 0; color: var(--faint); }
+  .task .x { visibility: hidden; padding: 0; border: 0; background: none; color: var(--faint); cursor: pointer; line-height: 1.3; }
+  .task:hover .x, .task .x:focus-visible { visibility: visible; }
+  .task .x:hover { color: var(--live); }
+  .task.new .what, .task ul li.new { animation: fresh 2.4s ease-out; }
+  @keyframes fresh { from { color: var(--accent); } }
+  @media (prefers-reduced-motion: reduce) { .task.new .what, .task ul li.new { animation: none; } }
+  .hint { margin: 2px 0 8px; color: var(--muted); }
+  .hint button { margin-top: 8px; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 6px; background: none; color: var(--accent); cursor: pointer; }
+  footer { flex: none; padding: 4px 12px 8px; font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
+  footer.error { color: var(--live); }
+  body.collapsed #body, body.collapsed footer { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1 id="title">Live notes</h1>
+  <button id="copy" title="Copy the notes"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1"/></svg></button>
+  <button id="settings" title="Model, timing and the other settings of Live Notes"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.6"/><circle cx="5.5" cy="11.5" r="1.6"/></svg></button>
+  <button id="fold" title="Fold the notes away"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path id="chev" d="M4 10l4-4 4 4"/></svg></button>
+  <button id="close" title="Close the notes (they come back with the next call, or from Plugins → Live Notes)"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</header>
+<div id="body"></div>
+<footer id="foot"></footer>
+<script>
+let state = { notes: null };
+const seen = new Set();  // requests and details that were on show already: new ones are marked for a moment
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const problem = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+const hint = (text, button, act) => { const p = el('p', { className: 'hint', textContent: text }); if (button) { const b = el('button', { textContent: button }); b.onclick = act; p.append(el('br'), b); } return p; };
+const openSettings = () => window.plugin.invoke('settings').catch(() => {});
+
+function render() {
+  const n = state.notes, body = $('body'), first = !seen.size;
+  document.body.classList.toggle('collapsed', !!state.collapsed);
+  $('dot').className = 'dot' + (state.busy ? ' busy' : n && n.live ? ' live' : '');
+  $('dot').title = state.busy ? 'Bringing the notes up to date' : n && n.live ? 'Call in progress' : '';
+  $('title').replaceChildren('Live notes', ...(n && n.title ? [el('span', { textContent: `  ${n.title}` })] : []));
+  $('chev').setAttribute('d', state.collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4');
+  $('fold').title = state.collapsed ? 'Show the notes' : 'Fold the notes away';
+  $('copy').hidden = !n || (!n.summary.length && !n.tasks.length);
+  body.replaceChildren();
+  if (state.missing) body.append(hint(`To write notes, Live Notes needs ${state.missing}.`, 'Open settings', openSettings));
+  else if (!state.sourceOn) body.append(hint('Call Transcription is off. The notes are written from its transcript: switch it on under Plugins.'));
+  else if (!n) body.append(hint('Notes appear here during your next call.'));
+  else if (!n.summary.length && !n.tasks.length) body.append(hint(n.lines ? (state.busy ? 'Writing the first notes…' : 'Listening. The notes start at the first pause.') : 'Listening. Nothing has been said yet.'));
+  if (n && n.summary.length) body.append(el('h2', { textContent: 'Summary' }), el('ul', { id: 'summary' }, ...n.summary.map(s => el('li', { textContent: s }))));
+  if (n && n.tasks.length) {
+    body.append(el('h2', { textContent: n.tasks.length === 1 ? 'Request' : `Requests (${n.tasks.length})` }));
+    for (const t of n.tasks) {
+      const box = el('input', { type: 'checkbox', checked: t.done, title: 'Done' });
+      box.onchange = () => window.plugin.invoke('done', t.id, box.checked);
+      const x = el('button', { className: 'x', textContent: '×', title: 'Remove this request' });
+      x.onclick = () => window.plugin.invoke('remove', t.id);
+      const fresh = key => { const isNew = !first && !seen.has(key); seen.add(key); return isNew; };
+      const row = el('div', { className: 'task' + (t.done ? ' done' : '') + (fresh(`${n.id}/${t.id}`) ? ' new' : '') }, box, el('span', { className: 'what', textContent: t.title }), x);
+      if (t.notes.length) row.append(el('ul', {}, ...t.notes.map(note => el('li', { className: fresh(`${n.id}/${t.id}/${note}`) ? 'new' : '', textContent: note }))));
+      body.append(row);
+    }
+  }
+  if (first && n) seen.add('');  // from now on, what appears is new
+  const foot = $('foot');
+  foot.className = n && n.error ? 'error' : '';
+  foot.textContent = !n ? '' : n.error ? `Not updated: ${n.error}`
+    : state.busy ? 'Updating…'
+    : n.behind > 0 && n.live ? 'More was said: the notes follow at the next pause'
+    : n.updatedAt ? `${n.live ? 'Up to date' : 'Final'} as of ${clock(n.updatedAt)}` : '';
+  foot.hidden = !foot.textContent;
+  measure();
+}
+// The panel is as tall as its notes: the plugin is told, and sizes the panel in the window to fit.
+function measure() {
+  if (state.collapsed) return;
+  const tall = $('body').scrollHeight + 44 + ($('foot').hidden ? 0 : $('foot').offsetHeight) + 4;
+  window.plugin.invoke('size', tall).catch(() => {});
+}
+$('fold').onclick = () => window.plugin.invoke('collapse', !state.collapsed);
+$('close').onclick = () => window.plugin.invoke('close');
+$('settings').onclick = openSettings;
+$('copy').onclick = () => window.plugin.invoke('copy').then(() => { $('foot').hidden = false; $('foot').className = ''; $('foot').textContent = 'Copied'; setTimeout(render, 1200); });
+window.plugin.on('state', s => { state = s; render(); });
+window.plugin.invoke('state').then(s => { state = s; render(); });
+</script>
+</body>
+</html>

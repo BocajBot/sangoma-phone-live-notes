@@ -1,0 +1,114 @@
+{
+  "id": "live-notes",
+  "name": "Live Notes",
+  "version": "0.1.0",
+  "description": "During a call, a small panel in the corner of the window keeps a summary of the conversation and a list of the caller's requests, written by a language model you choose. Needs the Call Transcription plugin.",
+  "main": "main.js",
+  "repository": "https://github.com/BocajBot/sangoma-phone-live-notes",
+  "actions": [
+    {
+      "id": "show",
+      "label": "Live Notes"
+    }
+  ],
+  "settings": [
+    {
+      "key": "provider",
+      "type": "select",
+      "label": "Where the model runs",
+      "default": "custom",
+      "options": [
+        {
+          "value": "custom",
+          "label": "A server you name (llama-swap, llama.cpp, Ollama, LM Studio, vLLM…)"
+        },
+        {
+          "value": "openrouter",
+          "label": "OpenRouter"
+        }
+      ],
+      "help": "The notes are written from the call's transcript, which is sent to this server. With OpenRouter that means the text of your calls goes to OpenRouter and to the company that runs the model you pick."
+    },
+    {
+      "key": "server",
+      "type": "text",
+      "label": "Server address",
+      "default": "",
+      "placeholder": "e.g. http://127.0.0.1:8080/v1",
+      "showIf": {
+        "provider": "custom"
+      },
+      "help": "The address of an OpenAI-compatible server, up to and including /v1 if it has one."
+    },
+    {
+      "key": "model",
+      "type": "text",
+      "label": "Model",
+      "default": "",
+      "placeholder": "the model's name as the server lists it",
+      "help": "A small, quick model is enough and keeps the notes close behind the conversation. On OpenRouter: the model's id, in the form maker/model."
+    },
+    {
+      "key": "apiKey",
+      "type": "password",
+      "label": "API key",
+      "default": "",
+      "help": "Needed for OpenRouter. A server of your own usually wants none."
+    },
+    {
+      "key": "think",
+      "type": "boolean",
+      "label": "Let the model think before it answers",
+      "default": false,
+      "help": "Many models reason at length before they answer, which puts the notes many seconds behind the conversation. Off: the model is asked to answer straight away (a model that cannot is asked the ordinary way). On: slower, and now and then more careful, notes."
+    },
+    {
+      "key": "quiet",
+      "type": "number",
+      "label": "Update after this many seconds of silence",
+      "default": 2,
+      "min": 1,
+      "max": 15,
+      "help": "The notes are brought up to date when nobody has spoken for this long, so they don't change while you listen. If someone talks on without a pause, they are updated after 20 seconds anyway."
+    },
+    {
+      "key": "gap",
+      "type": "number",
+      "label": "At most one update every this many seconds",
+      "default": 6,
+      "min": 2,
+      "max": 120,
+      "help": "Each update is one request to the model. Raise this to spend less on a paid model or to spare a slow one."
+    },
+    {
+      "key": "autoShow",
+      "type": "boolean",
+      "label": "Show the notes when a call is answered",
+      "default": true,
+      "help": "Off: open them from the menu (Plugins → Live Notes) when you want them."
+    },
+    {
+      "key": "tests",
+      "type": "boolean",
+      "label": "Also write notes for transcription tests",
+      "default": true,
+      "help": "Call Transcription's \"Test with your microphone\" counts as a conversation, to try the notes without a call."
+    },
+    {
+      "key": "top",
+      "type": "number",
+      "label": "Distance from the top of the window (pixels)",
+      "default": 146,
+      "min": 0,
+      "max": 2000
+    },
+    {
+      "key": "right",
+      "type": "number",
+      "label": "Distance from the right edge (pixels)",
+      "default": 14,
+      "min": 0,
+      "max": 2000
+    }
+  ]
+}
