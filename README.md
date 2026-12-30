@@ -5,8 +5,10 @@ During a call, a small panel in the top right corner of the window keeps
 
 - a **summary** of the conversation so far, rewritten as the call goes on, and
 - a list of **requests**: what the caller asks for or reports, and what you say you will do. A request is
-  added when it is recognised and never taken away or reworded; under each one are the details given
+  added when it is recognised and is not reworded afterwards; under each one are the details given
   about it (names, devices, software, error messages, times, what was tried), added as they come up.
+  A request the call says is already done or no longer wanted is taken off the list (or ticked instead:
+  "A request that the call says is done" in the settings).
 
 It is written for IT helpdesk calls. The notes are written by a language model you choose, from the
 transcript of the **Call Transcription** plugin, which has to be installed and on.

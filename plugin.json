@@ -1,7 +1,7 @@
 {
   "id": "live-notes",
   "name": "Live Notes",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "During a call, a small panel in the corner of the window keeps a summary of the conversation and a list of the caller's requests, written by a language model you choose. Needs the Call Transcription plugin.",
   "main": "main.js",
   "repository": "https://github.com/BocajBot/sangoma-phone-live-notes",
@@ -99,6 +99,23 @@
       "min": 2,
       "max": 120,
       "help": "Each update is one request to the model. Raise this to spend less on a paid model or to spare a slow one."
+    },
+    {
+      "key": "completed",
+      "type": "select",
+      "label": "A request that the call says is done",
+      "default": "remove",
+      "options": [
+        {
+          "value": "remove",
+          "label": "is taken off the list"
+        },
+        {
+          "value": "tick",
+          "label": "stays, ticked and struck through"
+        }
+      ],
+      "help": "When someone says a request has been dealt with or is no longer wanted (\"we've already called Becky\"), it leaves the list or is ticked. Requests you tick yourself always stay."
     },
     {
       "key": "autoShow",

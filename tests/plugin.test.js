@@ -70,21 +70,23 @@ test('notes: an answer is read whatever it is wrapped in, and tidied', () => {
     summary: ['Dana, Brightside Dental', 'printer offline'],
     newTasks: [{ title: 'Fix the label printer', notes: ['Zebra at the front desk'] }, { title: 'Call Dana back', notes: [] }],
     taskNotes: [{ task: 2, notes: ['after 3 pm'] }],
+    doneTasks: [],
   });
   assert.throws(() => notes.parse('I could not hear anything.'), /no JSON/);
   assert.throws(() => notes.parse('{"summary": [oops]}'), /not valid JSON/);
-  assert.deepEqual(notes.parse('{}'), { summary: [], newTasks: [], taskNotes: [] });
+  assert.deepEqual(notes.parse('{}'), { summary: [], newTasks: [], taskNotes: [], doneTasks: [] });
+  assert.deepEqual(notes.parse('{"done_tasks":[2,"3",2,"x",1.5]}').doneTasks, [2, 3]);
 });
 
 test('notes: requests and their details are only ever added; the summary is replaced', () => {
   const n = notes.create({ id: 'c' });
   n.lines = [{ speaker: 'Caller', text: 'a' }, { speaker: 'You', text: 'b' }];
-  assert.deepEqual(notes.apply(n, notes.parse('{"summary":["one"],"new_tasks":[{"title":"Fix the printer","notes":["Zebra, front desk"]},{"title":"Set up a new user"}]}'), { now: 5 }), { tasks: 2, notes: 1 });
+  assert.deepEqual(notes.apply(n, notes.parse('{"summary":["one"],"new_tasks":[{"title":"Fix the printer","notes":["Zebra, front desk"]},{"title":"Set up a new user"}]}'), { now: 5 }), { tasks: 2, notes: 1, done: 0 });
   n.tasks[0].done = true;
   const again = notes.parse(JSON.stringify({ summary: ['two', 'three'],
     new_tasks: [{ title: 'fix the printer.', notes: ['zebra, Front desk', 'Says offline, light is green'] }, { title: 'Order toner' }],
     task_notes: [{ task: 2, notes: ['Dr. Patel, starts Monday'] }, { task: 7, notes: ['for a request that is not there'] }] }));
-  assert.deepEqual(notes.apply(n, again, { now: 9 }), { tasks: 1, notes: 2 });
+  assert.deepEqual(notes.apply(n, again, { now: 9 }), { tasks: 1, notes: 2, done: 0 });
   assert.deepEqual(n.tasks, [
     { id: 1, title: 'Fix the printer', notes: ['Zebra, front desk', 'Says offline, light is green'], done: true },
     { id: 2, title: 'Set up a new user', notes: ['Dr. Patel, starts Monday'], done: false },
@@ -92,7 +94,7 @@ test('notes: requests and their details are only ever added; the summary is repl
   ]);
   assert.deepEqual([n.summary, n.taken, n.updatedAt], [['two', 'three'], 2, 9]);
   // said again in other words, or already said by the request itself: not added
-  assert.deepEqual(notes.apply(n, notes.parse(JSON.stringify({ task_notes: [{ task: 1, notes: ['Front desk Zebra', 'The printer', 'light is green, says offline', 'Label jams too'] }] }))), { tasks: 0, notes: 1 });
+  assert.deepEqual(notes.apply(n, notes.parse(JSON.stringify({ task_notes: [{ task: 1, notes: ['Front desk Zebra', 'The printer', 'light is green, says offline', 'Label jams too'] }] }))), { tasks: 0, notes: 1, done: 0 });
   assert.equal(n.tasks[0].notes.pop(), 'Label jams too');
   notes.apply(n, notes.parse('{"summary":[],"new_tasks":[]}'));
   assert.deepEqual(n.summary, ['two', 'three'], 'an empty summary does not wipe the notes');
@@ -298,4 +300,18 @@ test('models: OpenRouter\'s list says what each model costs; a server of your ow
   await assert.rejects(models({ provider: 'custom', server: 'http://down:1' }), /can't be reached \(ECONNREFUSED\)/);
   await assert.rejects(models({ provider: 'custom', server: 'http://locked:1' }), /answered 401 \(check the API key\)/);
   assert.deepEqual([0.15, 0.6, 3, 15, 0.036, 0.1, 1.25, 150].map(money), ['$0.15', '$0.60', '$3', '$15', '$0.036', '$0.10', '$1.25', '$150']);
+});
+
+test('notes: a request the call says is done leaves the list, or is ticked; the others keep their numbers', () => {
+  const n = notes.create({ id: 'c' });
+  n.lines = [{ speaker: 'You', text: 'x' }];
+  notes.apply(n, notes.parse('{"summary":["s"],"new_tasks":[{"title":"Reboot the server"},{"title":"Call Becky at 2:30"},{"title":"Drive to the store"}]}'));
+  assert.match(notes.messages(n)[0].content, /"done_tasks": \[1\]/);
+  assert.deepEqual(notes.apply(n, notes.parse('{"summary":["Becky was already called"],"done_tasks":[2, 9]}')), { tasks: 0, notes: 0, done: 1 });
+  assert.deepEqual(n.tasks.map(t => `${t.id} ${t.title}`), ['1 Reboot the server', '3 Drive to the store']);
+  assert.match(notes.messages(n)[1].content, /Task list so far:\n1\. Reboot the server\n3\. Drive to the store\n/, 'the model sees the numbers the tasks keep');
+  // a detail and a completion by number still land on the right task after one has gone
+  assert.deepEqual(notes.apply(n, notes.parse('{"task_notes":[{"task":3,"notes":["after lunch"]}],"done_tasks":[1],"new_tasks":[{"title":"Order toner"}]}'), { completed: 'tick' }), { tasks: 1, notes: 1, done: 1 });
+  assert.deepEqual(n.tasks.map(t => [t.id, t.title, t.done, t.notes]), [[1, 'Reboot the server', true, []], [3, 'Drive to the store', false, ['after lunch']], [4, 'Order toner', false, []]]);
+  assert.deepEqual(notes.apply(n, notes.parse('{"done_tasks":[1]}'), { completed: 'tick' }), { tasks: 0, notes: 0, done: 0 }, 'already ticked');
 });

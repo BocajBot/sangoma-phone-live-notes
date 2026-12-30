@@ -57,7 +57,7 @@ function tick() {
   const taken = n.lines.length;
   push();
   client.ask(t, notes.messages(n, { whole: last }), { think: !!settings().think }).then(text => {
-    notes.apply(n, notes.parse(text), { taken, now: now() });
+    notes.apply(n, notes.parse(text), { taken, now: now(), completed: settings().completed });
     if (last) n.finished = true;
     keep(n);
   }).catch(e => {
@@ -109,7 +109,7 @@ function write() {
   n.error = '';
   push();
   client.ask(t, notes.messages(fresh, { whole: true }), { think: !!settings().think }).then(text => {
-    notes.apply(fresh, notes.parse(text), { now: now() });
+    notes.apply(fresh, notes.parse(text), { now: now(), completed: settings().completed });
     if (past === n) past = fresh;
     keep(fresh);
   }).catch(e => {
